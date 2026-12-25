@@ -6,7 +6,8 @@
 
 ## View it
 
-- **Browser viewer:** open [`viewer/index.html`](viewer/index.html) — an interactive three.js viewer with preset camera angles and labels. It loads three.js from a CDN, so it needs an internet connection.
+- **Live viewer (GitHub Pages):** <https://khalilamustafa.github.io/campus/>
+- **Browser viewer locally:** open [`viewer/index.html`](viewer/index.html) — an interactive three.js viewer with preset camera angles and labels. It loads three.js from a CDN, so it needs an internet connection.
 - **Any 3D app:** open [`viewer/asu_campus.glb`](viewer/asu_campus.glb) — a self-contained glTF 2.0 binary with all textures embedded. Works in Blender, Windows 3D Viewer, three.js, glTF Viewer, Unity/Unreal, etc.
 - **Blender source:** open [`ASUnite_Campus_V7.blend`](ASUnite_Campus_V7.blend) (Blender 4.5+). Keep the `viewer/` folder next to it — texture paths are relative (`//viewer/textures/...`).
 
