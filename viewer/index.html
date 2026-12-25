@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ASUnite • ASU Shafa Badran 3D Campus (PBR Studio)</title>
+<style>
+  :root {
+    --ink: #13223c;
+    --bg: #f2f3f6;
+    --card: rgba(255, 255, 255, 0.90);
+    --border: rgba(19, 34, 60, 0.12);
+    --accent: #04a694;
+    --accent-soft: rgba(4, 166, 148, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #canvas-wrap { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #labels-layer {
+    position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5;
+  }
+  .pin-label {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(19, 34, 60, 0.86); color: #fff;
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    white-space: nowrap; letter-spacing: 0.2px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.16);
+    border: 1px solid rgba(255,255,255,0.22);
+    transition: opacity 0.14s ease;
+  }
+  .pin-label::after {
+    content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+    border-left: 4px solid transparent; border-right: 4px solid transparent;
+    border-top: 5px solid rgba(19, 34, 60, 0.86);
+  }
+
+  #hud {
+    position: fixed; top: 16px; left: 16px; z-index: 20;
+    width: 292px; max-height: calc(100vh - 32px);
+    display: flex; flex-direction: column;
+    background: var(--card); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: 0 12px 34px rgba(19, 34, 60, 0.12);
+    overflow: hidden;
+  }
+  .hud-head {
+    padding: 13px 16px 11px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .hud-title h1 { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+  .hud-title p { font-size: 11px; color: #54657e; margin-top: 2px; }
+  #toggle-hud {
+    border: 1px solid var(--border); background: #fff; color: var(--ink);
+    width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-weight: 700;
+  }
+  .hud-body {
+    padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px;
+  }
+  #hud.collapsed .hud-body { display: none; }
+
+  .section-lbl {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.7px; color: #64748b; margin-bottom: 6px;
+  }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .preset-btn {
+    border: 1px solid var(--border); background: rgba(255,255,255,0.88);
+    color: var(--ink); font-size: 11.5px; font-weight: 600;
+    padding: 7px 8px; border-radius: 9px; cursor: pointer; text-align: left;
+    transition: all 0.15s ease; line-height: 1.2;
+  }
+  .preset-btn:hover { background: #fff; border-color: var(--accent); transform: translateY(-1px); }
+  .preset-btn.active {
+    background: var(--accent-soft); border-color: var(--accent); color: #027265;
+  }
+
+  .controls-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip-btn {
+    flex: 1 1 auto; border: 1px solid var(--border); background: #fff;
+    color: var(--ink); font-size: 11px; font-weight: 600;
+    padding: 6px 8px; border-radius: 8px; cursor: pointer;
+  }
+  .chip-btn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .slider-row { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; }
+  .slider-row span:first-child { width: 42px; color: #475569; }
+  .slider-row input { flex: 1; accent-color: var(--accent); }
+  .slider-row span:last-child { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  #help-pill {
+    position: fixed; bottom: 16px; left: 16px; z-index: 15;
+    background: var(--card); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 7px 14px; font-size: 11.5px; color: #3d4f69;
+    box-shadow: 0 4px 14px rgba(19, 34, 60, 0.08);
+  }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 40;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: var(--bg); color: var(--ink);
+  }
+  .spinner {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 3px solid rgba(19, 34, 60, 0.15); border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #err-box {
+    display: none; position: fixed; top: 16px; right: 16px; z-index: 50;
+    max-width: 380px; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;
+    padding: 12px 14px; border-radius: 10px; font-size: 12px; font-weight: 600;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="canvas-wrap"></div>
+<div id="labels-layer"></div>
+
+<div id="hud">
+  <div class="hud-head">
+    <div class="hud-title">
+      <h1>ASU Shafa Badran • PBR 3D</h1>
+      <p>Limestone, Solar, 430+ Trees &amp; Site</p>
+    </div>
+    <button id="toggle-hud" title="Collapse/Expand">−</button>
+  </div>
+  <div class="hud-body">
+    <div>
+      <div class="section-lbl">Camera Landmarks</div>
+      <div class="presets" id="presets"></div>
+    </div>
+    <div>
+      <div class="section-lbl">Display &amp; Lighting</div>
+      <div class="controls-row">
+        <button class="chip-btn on" id="btn-labels">Labels</button>
+        <button class="chip-btn on" id="btn-shadows">Shadows</button>
+        <button class="chip-btn" id="btn-drone">Drone Orbit</button>
+        <button class="chip-btn" id="btn-wire">Wire</button>
+      </div>
+    </div>
+    <div class="slider-row">
+      <span>Azim</span>
+      <input type="range" id="sun-az" min="0" max="360" value="222" />
+      <span id="sun-az-val">222°</span>
+    </div>
+    <div class="slider-row">
+      <span>Elev</span>
+      <input type="range" id="sun-el" min="15" max="80" value="48" />
+      <span id="sun-el-val">48°</span>
+    </div>
+  </div>
+</div>
+
+<div id="help-pill">Drag: Orbit · Right-Drag: Pan · Scroll: Zoom · WASD / Arrows: Fly · R: Reset</div>
+<div id="loading"><div class="spinner"></div><div id="load-msg">Loading ASU PBR Campus (9.8 MB)...</div></div>
+<div id="err-box"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const PRESETS = [
+  { name: 'Hero 45° Drone',      eye: [-25.5, 26.5, 26.5], at: [-1.0, 1.3, -0.5] },
+  { name: 'Top-Down Map',        eye: [-1.5,  52.0, -1.9], at: [-1.5, 1.2, -2.0] },
+  { name: 'ASU Main Gate',       eye: [4.8,   4.0, -26.4], at: [1.5, 2.5, -22.2] },
+  { name: 'ASU Mosque',          eye: [-5.8,  5.2, -16.8], at: [-2.1, 2.8, -23.2] },
+  { name: 'Engineering (#9)',    eye: [-4.4,  3.6, -12.6], at: [-1.8, 2.2, -9.7] },
+  { name: 'FIT & Plazas',        eye: [7.6,   3.0, -7.4],  at: [5.5, 2.2, -5.1] },
+  { name: 'Pharmacy (#4)',       eye: [7.0,   3.3,  2.0],  at: [8.4, 2.1, -1.0] },
+  { name: 'Arts & Design (#13)', eye: [9.5,   2.6,  2.2],  at: [10.6, 2.0, 0.5] },
+  { name: 'Dentistry (#15)',     eye: [8.8,   2.7,  1.3],  at: [10.7, 2.25, 2.9] },
+  { name: 'Nursing (#1)',        eye: [10.2,  2.8,  7.2],  at: [9.3, 1.8, 10.7] },
+  { name: 'Sharia (#5)',         eye: [-1.6,  3.5, -11.4], at: [-4.6, 2.3, -13.9] },
+  { name: 'Ibn Khaldoun (#8)',   eye: [9.4,   3.8, -7.8],  at: [13.0, 2.2, -5.6] },
+  { name: 'Al-Aqsa & Al-Alali',  eye: [2.4,   3.4, -6.5],  at: [5.0, 2.2, -8.8] },
+  { name: 'Stadium & Buses',     eye: [-23.0, 11.2, 21.0], at: [-10.0, 1.2, 8.5] },
+];
+
+// Prioritized landmark labels (earlier items take collision priority)
+const PIN_DATA = [
+  { label: 'ASU Stadium',                  pos: [-14.07, 1.8,  9.33] },
+  { label: 'Main Gate (Al-Arab St)',       pos: [1.74,   3.35, -22.39] },
+  { label: 'West Parking Gate',            pos: [-14.70, 2.3,  -3.00] },
+  { label: 'ASU Mosque',                   pos: [-2.48,  5.3, -23.42] },
+  { label: 'Engineering (Al-Khawarizmi)',  pos: [0.37,   3.4, -8.63] },
+  { label: 'Al-Alali Rotunda',             pos: [6.26,   3.9, -9.67] },
+  { label: 'Sports Hall',                  pos: [3.43,   2.8,  2.84] },
+  { label: 'Dentistry',                    pos: [10.23,  3.4,  4.44] },
+  { label: 'Library',                      pos: [2.10,   2.6,  9.45] },
+  { label: 'Ibn Khaldoun',                 pos: [14.03,  3.5, -4.98] },
+  { label: 'Conference Hall',              pos: [0.30,   3.3, -17.26] },
+  { label: 'Pharmacy (Ibn Al-Beetar)',     pos: [8.76,   3.3, -2.05] },
+  { label: 'FIT (IT)',                     pos: [5.53,   3.4, -3.51] },
+  { label: 'Sharia & Solar',               pos: [-5.49,  2.9, -14.70] },
+  { label: 'Nursing & Allied Med',         pos: [9.09,   2.7, 11.44] },
+  { label: 'Arts & Design',                pos: [10.63,  3.4, -0.37] },
+  { label: 'Ibn Al-Razi',                  pos: [2.86,   3.2, -4.26] },
+];
+
+const container = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#f2f3f6');
+scene.fog = new THREE.Fog('#f2f3f6', 52, 95);
+
+// Studio HDR environment reflections for glossy glass, solar panels, & water
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = envTex;
+scene.environmentIntensity = 0.42;
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.2, 220);
+camera.position.set(...PRESETS[0].eye);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.maxPolarAngle = Math.PI * 0.485;
+controls.minDistance = 2.5;
+controls.maxDistance = 85;
+controls.target.set(...PRESETS[0].at);
+controls.update();
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0xd8dee8, 0.85);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xfff9ee, 1.55);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 5;
+sun.shadow.camera.far = 115;
+const d = 29;
+sun.shadow.camera.left = -d;
+sun.shadow.camera.right = d;
+sun.shadow.camera.top = d;
+sun.shadow.camera.bottom = -d;
+sun.shadow.bias = -0.00045;
+sun.shadow.normalBias = 0.025;
+scene.add(sun);
+
+const rimLight = new THREE.DirectionalLight(0xdde8ff, 0.40);
+rimLight.position.set(25, 18, -28);
+scene.add(rimLight);
+
+let sunAz = 222, sunEl = 48;
+function updateSun() {
+  const az = THREE.MathUtils.degToRad(sunAz);
+  const el = THREE.MathUtils.degToRad(sunEl);
+  const r = 52;
+  sun.position.set(
+    r * Math.cos(el) * Math.cos(az),
+    r * Math.sin(el),
+    r * Math.cos(el) * Math.sin(az)
+  );
+}
+updateSun();
+
+const loadedMeshes = [];
+const NO_CAST = new Set(['terrain', 'lawns', 'plazas', 'striped', 'roads', 'markings', 'pitch', 'turf', 'track', 'terra']);
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+const loader = new GLTFLoader();
+loader.load(
+  './asu_campus.glb?v=6',
+  (gltf) => {
+    gltf.scene.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.receiveShadow = true;
+        obj.castShadow = !NO_CAST.has(obj.name);
+        const m = obj.material;
+        for (const tkey of ['map', 'normalMap', 'roughnessMap']) {
+          if (m[tkey]) m[tkey].anisotropy = maxAniso;
+        }
+        if (m.normalMap) m.normalScale = new THREE.Vector2(0.75, 0.75);
+        loadedMeshes.push(obj);
+      }
+    });
+    scene.add(gltf.scene);
+    document.getElementById('loading').style.display = 'none';
+  },
+  (xhr) => {
+    if (xhr.total) {
+      const pct = Math.round((xhr.loaded / xhr.total) * 100);
+      document.getElementById('load-msg').textContent = `Loading ASU PBR Campus (${pct}%)...`;
+    }
+  },
+  (err) => {
+    document.getElementById('loading').style.display = 'none';
+    const eb = document.getElementById('err-box');
+    eb.style.display = 'block';
+    eb.textContent = 'Failed to load asu_campus.glb: ' + (err?.message || err);
+  }
+);
+
+let tween = null;
+let droneOrbit = false;
+const presetsDiv = document.getElementById('presets');
+const presetBtns = [];
+PRESETS.forEach((p, idx) => {
+  const btn = document.createElement('button');
+  btn.className = 'preset-btn' + (idx === 0 ? ' active' : '');
+  btn.textContent = p.name;
+  btn.onclick = () => selectPreset(idx);
+  presetsDiv.appendChild(btn);
+  presetBtns.push(btn);
+});
+
+function selectPreset(idx) {
+  droneOrbit = false;
+  document.getElementById('btn-drone').classList.remove('on');
+  presetBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
+  const p = PRESETS[idx];
+  tween = {
+    t: 0, dur: 0.75,
+    e0: camera.position.clone(), a0: controls.target.clone(),
+    e1: new THREE.Vector3(...p.eye), a1: new THREE.Vector3(...p.at),
+  };
+}
+
+// Smart screen-space decluttered labels
+let showLabels = true;
+const labelsLayer = document.getElementById('labels-layer');
+const pinEls = PIN_DATA.map((p) => {
+  const el = document.createElement('div');
+  el.className = 'pin-label';
+  el.textContent = p.label;
+  labelsLayer.appendChild(el);
+  return { el, vec: new THREE.Vector3(...p.pos), w: p.label.length * 6.8 + 20, h: 24 };
+});
+
+function updateLabels() {
+  if (!showLabels) {
+    labelsLayer.style.display = 'none';
+    return;
+  }
+  labelsLayer.style.display = 'block';
+  const w = window.innerWidth, h = window.innerHeight;
+  const tmp = new THREE.Vector3();
+  const placed = [];
+  for (const pin of pinEls) {
+    tmp.copy(pin.vec).project(camera);
+    if (tmp.z > 1 || tmp.z < -1) {
+      pin.el.style.opacity = '0';
+      continue;
+    }
+    const sx = (tmp.x * 0.5 + 0.5) * w;
+    const sy = (-tmp.y * 0.5 + 0.5) * h;
+    if (sx < 40 || sx > w - 40 || sy < 35 || sy > h - 25) {
+      pin.el.style.opacity = '0';
+      continue;
+    }
+    // Check overlap with HUD (left 315px) or previously placed labels
+    if (sx - pin.w * 0.5 < 316 && sy < 460 && !document.getElementById('hud').classList.contains('collapsed')) {
+      pin.el.style.opacity = '0';
+      continue;
+    }
+    const x0 = sx - pin.w * 0.5 - 6, x1 = sx + pin.w * 0.5 + 6;
+    const y0 = sy - pin.h - 6, y1 = sy + 6;
+    let collides = false;
+    for (const bx of placed) {
+      if (x0 < bx.x1 && x1 > bx.x0 && y0 < bx.y1 && y1 > bx.y0) {
+        collides = true;
+        break;
+      }
+    }
+    if (collides) {
+      pin.el.style.opacity = '0';
+      continue;
+    }
+    placed.push({ x0, x1, y0, y1 });
+    pin.el.style.opacity = '1';
+    pin.el.style.left = `${sx}px`;
+    pin.el.style.top = `${sy}px`;
+  }
+}
+
+document.getElementById('toggle-hud').onclick = () => {
+  const hud = document.getElementById('hud');
+  const collapsed = hud.classList.toggle('collapsed');
+  document.getElementById('toggle-hud').textContent = collapsed ? '+' : '−';
+};
+document.getElementById('btn-labels').onclick = (e) => {
+  showLabels = !showLabels;
+  e.target.classList.toggle('on', showLabels);
+};
+document.getElementById('btn-shadows').onclick = (e) => {
+  sun.castShadow = !sun.castShadow;
+  e.target.classList.toggle('on', sun.castShadow);
+};
+document.getElementById('btn-drone').onclick = (e) => {
+  droneOrbit = !droneOrbit;
+  e.target.classList.toggle('on', droneOrbit);
+  if (droneOrbit) tween = null;
+};
+document.getElementById('btn-wire').onclick = (e) => {
+  const wire = e.target.classList.toggle('on');
+  for (const m of loadedMeshes) m.material.wireframe = wire;
+};
+document.getElementById('sun-az').oninput = (e) => {
+  sunAz = Number(e.target.value);
+  document.getElementById('sun-az-val').textContent = `${sunAz}°`;
+  updateSun();
+};
+document.getElementById('sun-el').oninput = (e) => {
+  sunEl = Number(e.target.value);
+  document.getElementById('sun-el-val').textContent = `${sunEl}°`;
+  updateSun();
+};
+
+const keysDown = new Set();
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'r') { selectPreset(0); return; }
+  keysDown.add(k);
+});
+window.addEventListener('keyup', (e) => keysDown.delete(e.key.toLowerCase()));
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+
+  if (tween) {
+    tween.t += dt / tween.dur;
+    const u = Math.min(1, tween.t);
+    const s = u * u * (3 - 2 * u);
+    camera.position.lerpVectors(tween.e0, tween.e1, s);
+    controls.target.lerpVectors(tween.a0, tween.a1, s);
+    if (u >= 1) tween = null;
+  } else if (droneOrbit) {
+    const off = camera.position.clone().sub(controls.target);
+    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.22);
+    camera.position.copy(controls.target).add(off);
+  }
+
+  if (keysDown.size > 0) {
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd);
+    fwd.y = 0; fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const spd = 16 * dt;
+    const move = new THREE.Vector3();
+    if (keysDown.has('w') || keysDown.has('arrowup'))    move.addScaledVector(fwd, spd);
+    if (keysDown.has('s') || keysDown.has('arrowdown'))  move.addScaledVector(fwd, -spd);
+    if (keysDown.has('d') || keysDown.has('arrowright')) move.addScaledVector(right, spd);
+    if (keysDown.has('a') || keysDown.has('arrowleft'))  move.addScaledVector(right, -spd);
+    if (move.lengthSq() > 0) {
+      tween = null;
+      droneOrbit = false;
+      document.getElementById('btn-drone').classList.remove('on');
+      camera.position.add(move);
+      controls.target.add(move);
+    }
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+  updateLabels();
+}
+animate();
+</script>
+</body>
+</html>
